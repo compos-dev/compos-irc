@@ -14,11 +14,44 @@
 ;;; dropped. /verbose shows them, and redraws the scrollback from the frames
 ;;; the connection kept.
 ;;;
-;;; Elixir parses and formats one line (Compos.Core.IRC); the endpoint
-;;; package owns the socket. Everything else is here.
+;;; The endpoint package owns the socket. Everything else is here.
 (require 'tabulated-list)
 
 (domain! 'network)
+(effects! '(pure))
+
+;;; --- one line of the protocol -------------------------------------------------
+
+;; (BEFORE AFTER) around the first SEP in S; AFTER is #f when S has no SEP
+(define (irc--cut s sep)
+  (let ((i (string-index s sep)))
+    (if i
+        (list (substring-bytes s 0 i)
+              (substring-bytes s (+ i (string-byte-length sep)) (string-byte-length s)))
+        (list s #f))))
+
+(define (irc-parse line)
+  ;; the line framing splits on "\n", so a frame keeps its "\r"
+  (let* ((raw (re-replace-all "[\r\n]+$" line ""))
+         (from (and (string-prefix? ":" raw)
+                    (irc--cut (substring-bytes raw 1 (string-byte-length raw)) " ")))
+         (body (irc--cut (if from (or (cadr from) "") raw) " :"))
+         (words (filter (lambda (w) (not (equal? w ""))) (string-split (car body) " "))))
+    (list 'prefix (and from (car from))
+          'command (if (null? words) "" (car words))
+          'params (if (null? words) '() (cdr words))
+          'trailing (cadr body)
+          'raw raw)))
+
+(define (irc-format command params &optional trailing)
+  (string-append
+    (string-join (cons (string-upcase command) (map (lambda (p) (format "~a" p)) params)) " ")
+    (if trailing (string-append " :" trailing) "")
+    "\r\n"))
+
+(public! 'irc-parse "(irc-parse LINE) — one IRC line as (prefix P command C params (...) trailing T raw R)")
+(public! 'irc-format "(irc-format COMMAND PARAMS [TRAILING]) — one IRC line from a command, its params and a trailing text")
+
 (effects! '(write external execute))
 
 ;;; --- settings ---------------------------------------------------------------

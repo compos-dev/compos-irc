@@ -323,3 +323,12 @@ buffer it belongs to, and your own line stays yours."
     (set! irc-show-time #f)
     (t--irc-clean! "t")))
 
+
+(deftest 'irc-lines-at-the-edges-parse-as-the-core-did
+  "the answers of the Elixir codec this replaced"
+  (lambda ()
+    (for-each (lambda (c) (check-equal! (irc-parse (car c)) (cadr c) (value->string (car c))))
+      '((":nick!user@host PRIVMSG #compos :hello :world\r\n" (prefix "nick!user@host" command "PRIVMSG" params ("#compos") trailing "hello :world" raw ":nick!user@host PRIVMSG #compos :hello :world")) ("PING :srv" (prefix #f command "PING" params () trailing "srv" raw "PING :srv")) (":only" (prefix "only" command "" params () trailing #f raw ":only")) ("" (prefix #f command "" params () trailing #f raw "")) ("\r\n" (prefix #f command "" params () trailing #f raw "")) ("JOIN  #a   b " (prefix #f command "JOIN" params ("#a" "b") trailing #f raw "JOIN  #a   b ")) (":s 001 me" (prefix "s" command "001" params ("me") trailing #f raw ":s 001 me")) (":s CMD :" (prefix "s" command "CMD" params () trailing "" raw ":s CMD :")) (": x :y" (prefix "" command "x" params () trailing "y" raw ": x :y")) ("A :b\r" (prefix #f command "A" params () trailing "b" raw "A :b")) ("PRIVMSG #é :héy" (prefix #f command "PRIVMSG" params ("#é") trailing "héy" raw "PRIVMSG #é :héy"))))
+    (check-equal! (list (irc-format "privmsg" '("#c") "hi there") (irc-format "nick" '("x"))
+                        (irc-format "quit" '() "") (irc-format "user" (list "a" 0 "*") "a"))
+                  '("PRIVMSG #c :hi there\r\n" "NICK x\r\n" "QUIT :\r\n" "USER a 0 * :a\r\n") "formatting")))
